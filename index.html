@@ -1,0 +1,1410 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>SurgiSheet | Clinical Tracker</title>
+    
+    <link rel="manifest" href="./manifest.json">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="SurgiSheet">
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2966/2966327.png">
+    <link rel="icon" type="image/png" href="https://cdn-icons-png.flaticon.com/512/2966/2966327.png">
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            overflow-x: hidden;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .animate-in { animation: fadeIn 0.3s ease-in-out forwards; }
+        @keyframes fadeIn { 
+            from { opacity: 0; transform: translateY(10px); } 
+            to { opacity: 1; transform: translateY(0); } 
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        const symptomCategories = {
+            upperGI: ['Nausea', 'Vomiting', 'Hematemesis', 'Dysphagia', 'Odynophagia', 'Heartburn', 'Waterbrash'],
+            lowerGI: ['Constipation', 'Diarrhea', 'Melena', 'Bleeding per rectum', 'Tenesmus', 'Change in bowel habits'],
+            hepatoBiliary: ['Jaundice', 'Dark urine', 'Pale stools', 'Pruritus', 'Right upper quadrant pain'],
+            constitutional: ['Weight loss', 'Anorexia', 'Fever', 'Night sweats', 'Fatigue']
+        };
+
+        const chronicDiseasesList = ['Diabetes Mellitus (DM)', 'Hypertension (HTN)', 'Ischemic Heart Disease (IHD)', 'Asthma / COPD', 'Chronic Kidney Disease (CKD)', 'Liver Cirrhosis'];
+        const generalSignsList = ['Pallor', 'Jaundice', 'Cyanosis', 'Clubbing', 'Lower limb edema', 'Lymphadenopathy', 'Dehydration'];
+        const surgicalSignsList = ['Murphy\'s Sign', 'Rovsing\'s Sign', 'Rebound Tenderness (Blumberg)', 'Psoas Sign', 'Obturator Sign', 'Shifting Dullness', 'Fluid Thrill'];
+        const routinePreOpList = ['CBC', 'PT/PTT/INR', 'KFTs (Urea/Creatinine)', 'LFTs', 'Viral Markers (HCV, HBV, HIV)', 'RBS / Fasting Blood Sugar', 'ECG', 'Chest X-Ray'];
+
+        const initialFormState = {
+            id: '', date: '',
+            name: '', age: '', sex: 'Male', bloodType: 'Unknown', occupation: '', residence: '', maritalStatus: 'Single', 
+            smoking: '', alcohol: '', habitsOther: '',
+            chiefComplaint: '', ccDuration: '',
+            painSite: '', painOnset: '', painCharacter: '', painRadiation: '', 
+            painAssociations: '', painTime: '', painExacerbatingRelieving: '', painSeverity: '',
+            hpiNarrative: '',
+            gitSymptoms: [],
+            chronicDiseases: [], pastMedicalOther: '', 
+            pastSurgeries: [], pastSurgical: '', bloodTransfusion: '',
+            medications: '', anticoagulants: '', allergies: '',
+            familyHistory: '',
+            pulse: '', bp: '', temp: '', rr: '', o2sat: '', gcs: '15/15', bmi: '',
+            generalSigns: [],
+            abdInspection: '', 
+            abdPalpationSuperficial: '', abdPalpationDeep: '',
+            liverPalpation: '', spleenPalpation: '', kidneyPalpation: '',
+            surgicalSigns: [],
+            abdPercussion: '', abdAuscultation: '',
+            prExam: '', localExamOther: '',
+            routinePreOp: [], labsOther: '', imaging: '', procedures: '',
+            labHb: '', labWbc: '', labPlt: '',
+            labUrea: '', labCreat: '', labNa: '', labK: '',
+            labAst: '', labAlt: '', labBili: '', labInr: '',
+            labAmylase: '', labLipase: '', labCrp: '',
+            labCea: '', labCa199: '', labAfp: '',
+            radXray: '', radUs: '', radCt: '', radMri: '',
+            photos: [],
+            diagnosis: '', differentials: '', plan: ''
+        };
+
+        const App = () => {
+            const [view, setView] = useState('library'); 
+            const [formTab, setFormTab] = useState('demographics');
+            const [patients, setPatients] = useState([]);
+            const [formData, setFormData] = useState(initialFormState);
+            const [currentReport, setCurrentReport] = useState(null);
+            const [copied, setCopied] = useState(false);
+            const [showLabNormals, setShowLabNormals] = useState(false);
+            
+            const fileInputRef = useRef(null);
+
+            // Re-render Lucide icons on state change
+            useEffect(() => {
+                if (window.lucide) {
+                    window.lucide.createIcons();
+                }
+            });
+
+            useEffect(() => {
+                const saved = localStorage.getItem('surgiSheetPatientsDetailed');
+                if (saved) setPatients(JSON.parse(saved));
+            }, []);
+
+            useEffect(() => {
+                if (patients.length > 0) {
+                    try {
+                        localStorage.setItem('surgiSheetPatientsDetailed', JSON.stringify(patients));
+                    } catch (e) {
+                        alert("Storage limit reached! Please delete older patients or photos.");
+                    }
+                }
+            }, [patients]);
+
+            const handleInputChange = (e) => {
+                const { name, value } = e.target;
+                setFormData(prev => ({ ...prev, [name]: value }));
+            };
+
+            const handleCheckboxArrayChange = (arrayName, value) => {
+                setFormData(prev => {
+                    const currentArray = prev[arrayName] || [];
+                    if (currentArray.includes(value)) {
+                        return { ...prev, [arrayName]: currentArray.filter(item => item !== value) };
+                    } else {
+                        return { ...prev, [arrayName]: [...currentArray, value] };
+                    }
+                });
+            };
+
+            const addPastSurgery = () => {
+                setFormData(prev => ({
+                    ...prev,
+                    pastSurgeries: [...(prev.pastSurgeries || []), { procedure: '', date: '', notes: '' }]
+                }));
+            };
+
+            const updatePastSurgery = (index, field, value) => {
+                setFormData(prev => {
+                    const newSurgeries = [...(prev.pastSurgeries || [])];
+                    newSurgeries[index] = { ...newSurgeries[index], [field]: value };
+                    return { ...prev, pastSurgeries: newSurgeries };
+                });
+            };
+
+            const removePastSurgery = (index) => {
+                setFormData(prev => {
+                    const newSurgeries = [...(prev.pastSurgeries || [])];
+                    newSurgeries.splice(index, 1);
+                    return { ...prev, pastSurgeries: newSurgeries };
+                });
+            };
+
+            const setNormalExamFindings = () => {
+                setFormData(prev => ({
+                    ...prev,
+                    generalSigns: [],
+                    abdInspection: 'Symmetrical, moving freely with respiration. Normal inverted umbilicus. No visible pulsations, peristalsis, scars, or dilated veins.',
+                    abdPalpationSuperficial: 'Soft and lax. No tenderness, no guarding, no rigidity.',
+                    abdPalpationDeep: 'No palpable masses.',
+                    liverPalpation: 'Not palpable, upper border in 5th intercostal space.',
+                    spleenPalpation: 'Not palpable.',
+                    kidneyPalpation: 'Not ballotable.',
+                    surgicalSigns: [],
+                    abdPercussion: 'Normal tympanitic note throughout. No shifting dullness.',
+                    abdAuscultation: 'Normal intestinal bowel sounds audible. No bruits.',
+                    prExam: 'Normal tone, empty rectum, no masses, prostate normal size/sulcus, no blood on glove.'
+                }));
+            };
+
+            const processImage = (file) => {
+                return new Promise((resolve) => {
+                    const reader = new FileReader();
+                    reader.readAsDataURL(file);
+                    reader.onload = (event) => {
+                        const img = new Image();
+                        img.src = event.target.result;
+                        img.onload = () => {
+                            const canvas = document.createElement('canvas');
+                            const MAX_WIDTH = 800;
+                            let scaleSize = 1;
+                            if (img.width > MAX_WIDTH) {
+                                scaleSize = MAX_WIDTH / img.width;
+                            }
+                            canvas.width = img.width * scaleSize;
+                            canvas.height = img.height * scaleSize;
+                            const ctx = canvas.getContext('2d');
+                            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                            resolve(canvas.toDataURL('image/jpeg', 0.6)); 
+                        };
+                    };
+                });
+            };
+
+            const handlePhotoUpload = async (e) => {
+                const files = Array.from(e.target.files);
+                if (files.length === 0) return;
+                
+                const processedPhotos = await Promise.all(files.map(processImage));
+                
+                setFormData(prev => ({ 
+                    ...prev, 
+                    photos: [...(prev.photos || []), ...processedPhotos] 
+                }));
+                
+                if (fileInputRef.current) fileInputRef.current.value = '';
+            };
+
+            const removePhoto = (index) => {
+                setFormData(prev => ({
+                    ...prev,
+                    photos: prev.photos.filter((_, i) => i !== index)
+                }));
+            };
+
+            const startNewPatient = () => {
+                setFormData({ ...initialFormState, id: Date.now().toString(), date: new Date().toLocaleDateString() });
+                setFormTab('demographics');
+                setView('form');
+            };
+
+            const saveAndGenerateReport = () => {
+                const existingIndex = patients.findIndex(p => p.id === formData.id);
+                let updatedPatients;
+                if (existingIndex >= 0) {
+                    updatedPatients = [...patients];
+                    updatedPatients[existingIndex] = formData;
+                } else {
+                    updatedPatients = [formData, ...patients];
+                }
+                setPatients(updatedPatients);
+                setCurrentReport(formData);
+                setView('report');
+            };
+
+            const copyReportToClipboard = () => {
+                const r = currentReport;
+                const hasSocrates = r.painSite || r.painOnset || r.painCharacter || r.painRadiation || r.painAssociations || r.painTime || r.painExacerbatingRelieving || r.painSeverity;
+                const socratesText = hasSocrates ? `
+Pain Assessment (SOCRATES):
+- Site: ${r.painSite || '--'}
+- Onset: ${r.painOnset || '--'}
+- Character: ${r.painCharacter || '--'}
+- Radiation: ${r.painRadiation || '--'}
+- Associations: ${r.painAssociations || '--'}
+- Time/Duration: ${r.painTime || '--'}
+- Exacerbating/Relieving: ${r.painExacerbatingRelieving || '--'}
+- Severity: ${r.painSeverity ? r.painSeverity + '/10' : '--'}
+` : '';
+
+                const pastSurgeriesText = r.pastSurgeries && r.pastSurgeries.length > 0 
+                ? r.pastSurgeries.map(s => `- ${s.procedure || 'Unnamed procedure'} (${s.date || 'Unknown date'})${s.notes ? ` - ${s.notes}` : ''}`).join('\n')
+                : '';
+
+                const textReport = `MEDICAL SHEET - GENERAL SURGERY & GIT
+Date: ${r.date}
+
+[1. PATIENT PROFILE]
+Name: ${r.name || 'N/A'} | Age: ${r.age || 'N/A'} | Sex: ${r.sex} | Blood Type: ${r.bloodType}
+Occupation: ${r.occupation || 'N/A'} | Residence: ${r.residence || 'N/A'} | Marital Status: ${r.maritalStatus}
+Habits: ${[r.smoking, r.alcohol, r.habitsOther].filter(Boolean).join(' | ') || 'No special habits reported'}
+
+[2. COMPLAINT & HPI]
+Chief Complaint: ${r.chiefComplaint} (Duration: ${r.ccDuration})
+${socratesText}
+HPI Narrative: 
+${r.hpiNarrative || 'N/A'}
+
+Review of GIT & Systemic Symptoms:
+${r.gitSymptoms.length > 0 ? r.gitSymptoms.join(', ') : 'No associated symptoms reported.'}
+
+[3. PAST & FAMILY HISTORY]
+Chronic Diseases: ${r.chronicDiseases.length > 0 ? r.chronicDiseases.join(', ') : 'None'}
+Other Medical History: ${r.pastMedicalOther || 'Free'}
+
+Past Surgical History:
+${pastSurgeriesText ? pastSurgeriesText + '\n' : ''}General Notes: ${r.pastSurgical || (pastSurgeriesText ? 'None' : 'Free')}
+
+Blood Transfusions: ${r.bloodTransfusion || 'None'}
+Medications: ${r.medications || 'None'} 
+Anticoagulants/Antiplatelets: ${r.anticoagulants || 'None reported'}
+Allergies: ${r.allergies || 'NKDA'}
+Family History: ${r.familyHistory || 'Irrelevant'}
+
+[4. CLINICAL EXAMINATION]
+Vitals & General:
+- HR: ${r.pulse || '--'} | BP: ${r.bp || '--'} | Temp: ${r.temp || '--'} | RR: ${r.rr || '--'} | SpO2: ${r.o2sat || '--'}%
+- GCS: ${r.gcs} | BMI: ${r.bmi || '--'}
+- General Signs: ${r.generalSigns.length > 0 ? r.generalSigns.join(', ') : 'Free of pallor, jaundice, cyanosis, etc.'}
+
+Abdominal & Local Examination:
+- Inspection: ${r.abdInspection || 'Symmetrical, moving with respiration, normal umbilicus, no scars.'}
+- Superficial Palpation: ${r.abdPalpationSuperficial || 'Soft, lax, no tenderness, no guarding.'}
+- Deep Palpation/Masses: ${r.abdPalpationDeep || 'No palpable masses.'}
+- Organomegaly: 
+    Liver: ${r.liverPalpation || 'Not palpable.'}
+    Spleen: ${r.spleenPalpation || 'Not palpable.'}
+    Kidneys: ${r.kidneyPalpation || 'Not palpable.'}
+- Specific Surgical Signs: ${r.surgicalSigns.length > 0 ? r.surgicalSigns.join(', ') + ' are POSITIVE.' : 'None elicited.'}
+- Percussion: ${r.abdPercussion || 'Normal tympanitic note.'}
+- Auscultation: ${r.abdAuscultation || 'Intestinal sounds audible.'}
+- PR/Pelvic Exam: ${r.prExam || 'Not done/Deferred'}
+- Other Local Findings: ${r.localExamOther || 'None'}
+
+[5. INVESTIGATIONS]
+Routine Pre-op Labs Prepared: ${r.routinePreOp.length > 0 ? r.routinePreOp.join(', ') : 'None marked'}
+Specific Labs: ${[
+  r.labHb ? `Hb: ${r.labHb}` : '', r.labWbc ? `WBC: ${r.labWbc}` : '', r.labPlt ? `Plt: ${r.labPlt}` : '',
+  r.labUrea ? `Urea: ${r.labUrea}` : '', r.labCreat ? `Cr: ${r.labCreat}` : '',
+  r.labNa ? `Na: ${r.labNa}` : '', r.labK ? `K: ${r.labK}` : '',
+  r.labAst ? `AST: ${r.labAst}` : '', r.labAlt ? `ALT: ${r.labAlt}` : '', r.labBili ? `Bili: ${r.labBili}` : '',
+  r.labInr ? `INR: ${r.labInr}` : '',
+  r.labAmylase ? `Amylase: ${r.labAmylase}` : '', r.labLipase ? `Lipase: ${r.labLipase}` : '', r.labCrp ? `CRP: ${r.labCrp}` : '',
+  r.labCea ? `CEA: ${r.labCea}` : '', r.labCa199 ? `CA19-9: ${r.labCa199}` : '', r.labAfp ? `AFP: ${r.labAfp}` : ''
+].filter(Boolean).join(' | ') || 'Not recorded'}
+Other Labs: ${r.labsOther || 'None'}
+
+Radiology:
+${[
+  r.radXray ? `- X-Ray: ${r.radXray}` : '',
+  r.radUs ? `- Ultrasound: ${r.radUs}` : '',
+  r.radCt ? `- CT Scan: ${r.radCt}` : '',
+  r.radMri ? `- MRI/MRCP: ${r.radMri}` : '',
+  r.imaging ? `- Other: ${r.imaging}` : ''
+].filter(Boolean).join('\n') || 'Pending/None'}
+
+Procedures (Endoscopy/Biopsy): ${r.procedures || 'Pending/None'}
+
+[6. ASSESSMENT & PLAN]
+Working Diagnosis: ${r.diagnosis || 'Pending'}
+Differential Diagnosis: ${r.differentials || 'None formulated'}
+Management Plan: ${r.plan || 'TBD'}
+
+[7. ATTACHMENTS]
+${r.photos && r.photos.length > 0 ? `${r.photos.length} Photo(s) Attached in digital record.` : 'No photos attached.'}
+`.trim();
+
+                const textArea = document.createElement("textarea");
+                textArea.value = textReport;
+                document.body.appendChild(textArea);
+                textArea.select();
+                try {
+                    document.execCommand('copy');
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 2000);
+                } catch (err) {
+                    console.error('Failed to copy', err);
+                }
+                document.body.removeChild(textArea);
+            };
+
+            const FormTabs = [
+                { id: 'demographics', label: 'Profile', icon: 'info' },
+                { id: 'history', label: 'History', icon: 'clipboard-list' },
+                { id: 'past', label: 'Past/Fam', icon: 'droplets' },
+                { id: 'exam', label: 'Exam', icon: 'stethoscope' },
+                { id: 'investigations', label: 'Labs/Rad', icon: 'microscope' },
+                { id: 'media', label: 'Photos', icon: 'camera' },
+                { id: 'plan', label: 'Plan', icon: 'activity' },
+            ];
+
+            return (
+                <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans text-slate-800">
+                    {/* Sidebar */}
+                    <div className="bg-slate-900 text-white md:w-64 flex-shrink-0 flex flex-col shadow-xl z-10">
+                        <div className="p-6 flex items-center gap-3 border-b border-slate-700">
+                            <i data-lucide="activity" className="text-teal-400 w-8 h-8"></i>
+                            <h1 className="text-2xl font-bold tracking-tight text-white">SurgiSheet</h1>
+                        </div>
+                        <nav className="flex-1 px-4 py-6 space-y-2 flex flex-row md:flex-col overflow-x-auto">
+                            <button onClick={startNewPatient} className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-colors whitespace-nowrap ${view === 'form' ? 'bg-teal-600 text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`}>
+                                <i data-lucide="user-plus" className="w-5 h-5"></i> <span className="font-medium">New Patient</span>
+                            </button>
+                            <button onClick={() => setView('library')} className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-colors whitespace-nowrap ${view === 'library' ? 'bg-teal-600 text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`}>
+                                <i data-lucide="library" className="w-5 h-5"></i> <span className="font-medium">Case Library</span>
+                                <span className="ml-auto bg-slate-700 text-xs py-0.5 px-2 rounded-full">{patients.length}</span>
+                            </button>
+                        </nav>
+                    </div>
+
+                    {/* Main Content */}
+                    <div className="flex-1 flex flex-col h-screen overflow-hidden">
+                        
+                        {/* VIEW: LIBRARY */}
+                        {view === 'library' && (
+                            <div className="flex-1 overflow-y-auto p-6 md:p-10 bg-slate-50">
+                                <div className="max-w-5xl mx-auto">
+                                    <h2 className="text-3xl font-bold text-slate-800 mb-8 border-b pb-4">Patient Library</h2>
+                                    {patients.length === 0 ? (
+                                        <div className="text-center py-20 bg-white rounded-2xl shadow-sm border border-slate-200">
+                                            <i data-lucide="library" className="w-16 h-16 text-slate-300 mx-auto mb-4"></i>
+                                            <h3 className="text-xl font-semibold text-slate-600">No cases saved yet</h3>
+                                            <button onClick={startNewPatient} className="mt-6 bg-teal-600 text-white px-6 py-3 rounded-lg font-medium hover:bg-teal-700 transition-colors inline-flex items-center gap-2">
+                                                <i data-lucide="user-plus" className="w-5 h-5"></i> Add First Patient
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                                            {patients.map((p) => (
+                                                <div key={p.id} className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 hover:shadow-md transition-shadow relative group">
+                                                    <div className="flex justify-between items-start mb-3">
+                                                        <h3 className="text-lg font-bold text-slate-800 truncate pr-6">{p.name || 'Unnamed Patient'}</h3>
+                                                        <button onClick={() => { if(confirm('Delete this case?')) { setPatients(patients.filter(x => x.id !== p.id)); } }} className="text-red-400 hover:text-red-600 transition-colors absolute top-5 right-5 opacity-0 group-hover:opacity-100">
+                                                            <i data-lucide="trash-2" className="w-4 h-4"></i>
+                                                        </button>
+                                                    </div>
+                                                    <div className="text-sm text-slate-600 space-y-1 mb-4">
+                                                        <p><span className="font-medium">Age/Sex:</span> {p.age ? `${p.age}y` : 'N/A'} / {p.sex}</p>
+                                                        <p className="truncate"><span className="font-medium">Diagnosis:</span> {p.diagnosis || 'Pending'}</p>
+                                                        {p.photos && p.photos.length > 0 && (
+                                                            <p className="text-teal-600 text-xs font-semibold mt-1 flex items-center gap-1"><i data-lucide="camera" className="w-3 h-3"></i> {p.photos.length} Photo(s)</p>
+                                                        )}
+                                                        <p className="text-xs text-slate-400 mt-2">{p.date}</p>
+                                                    </div>
+                                                    <div className="flex gap-2">
+                                                        <button onClick={() => { setFormData(p); setCurrentReport(p); setView('report'); }} className="flex-1 bg-slate-100 text-slate-700 py-2 rounded-lg text-sm font-medium hover:bg-slate-200 flex justify-center items-center gap-1">
+                                                            <i data-lucide="file-text" className="w-4 h-4"></i> Report
+                                                        </button>
+                                                        <button onClick={() => { setFormData(p); setFormTab('demographics'); setView('form'); }} className="flex-1 bg-teal-50 text-teal-700 py-2 rounded-lg text-sm font-medium hover:bg-teal-100">
+                                                            Edit
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* VIEW: FORM */}
+                        {view === 'form' && (
+                            <div className="flex-1 flex flex-col overflow-hidden bg-white">
+                                <div className="bg-white border-b border-slate-200 pt-6 px-4 md:px-8 flex-shrink-0">
+                                    <div className="max-w-4xl mx-auto">
+                                        <h2 className="text-2xl font-bold text-slate-800 mb-6">
+                                            {formData.name ? `Editing: ${formData.name}` : 'New Clinical Sheet'}
+                                        </h2>
+                                        <div className="flex overflow-x-auto hide-scrollbar space-x-1">
+                                            {FormTabs.map((tab) => {
+                                                const isActive = formTab === tab.id;
+                                                return (
+                                                    <button key={tab.id} onClick={() => setFormTab(tab.id)} className={`flex items-center gap-2 px-4 py-3 border-b-2 font-medium text-sm whitespace-nowrap transition-colors ${isActive ? 'border-teal-600 text-teal-700 bg-teal-50/50 rounded-t-lg' : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50'}`}>
+                                                        <i data-lucide={tab.icon} className={`w-4 h-4 ${isActive ? 'text-teal-600' : 'text-slate-400'}`}></i> {tab.label}
+                                                    </button>
+                                                )
+                                            })}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="flex-1 overflow-y-auto p-4 md:p-8 bg-slate-50">
+                                    <div className="max-w-4xl mx-auto space-y-8 pb-20">
+                                        
+                                        {/* 1. DEMOGRAPHICS */}
+                                        {formTab === 'demographics' && (
+                                            <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 animate-in fade-in">
+                                                <h3 className="text-lg font-bold text-slate-800 mb-5 border-b pb-2">Patient Demographics</h3>
+                                                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                                                    <div className="col-span-1 md:col-span-2">
+                                                        <label className="block text-sm font-semibold text-slate-700 mb-1">Full Name</label>
+                                                        <input type="text" name="name" value={formData.name} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500" />
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-sm font-semibold text-slate-700 mb-1">Age</label>
+                                                        <input type="text" name="age" value={formData.age} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500" />
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-sm font-semibold text-slate-700 mb-1">Sex</label>
+                                                        <select name="sex" value={formData.sex} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500">
+                                                            <option>Male</option><option>Female</option>
+                                                        </select>
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-sm font-semibold text-slate-700 mb-1">Blood Type</label>
+                                                        <select name="bloodType" value={formData.bloodType} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500">
+                                                            <option>Unknown</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
+                                                        </select>
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-sm font-semibold text-slate-700 mb-1">Marital Status</label>
+                                                        <select name="maritalStatus" value={formData.maritalStatus} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500">
+                                                            <option>Single</option><option>Married</option><option>Divorced</option><option>Widowed</option>
+                                                        </select>
+                                                    </div>
+                                                    <div className="col-span-1 md:col-span-2">
+                                                        <label className="block text-sm font-semibold text-slate-700 mb-1">Occupation</label>
+                                                        <input type="text" name="occupation" value={formData.occupation} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500" />
+                                                    </div>
+                                                    <div className="col-span-1 md:col-span-3">
+                                                        <label className="block text-sm font-semibold text-slate-700 mb-1">Residence</label>
+                                                        <input type="text" name="residence" value={formData.residence} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500" />
+                                                    </div>
+                                                </div>
+
+                                                <h3 className="text-lg font-bold text-slate-800 mt-8 mb-5 border-b pb-2">Special Habits</h3>
+                                                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                                                    <div>
+                                                        <label className="block text-sm font-semibold text-slate-700 mb-1">Smoking</label>
+                                                        <input type="text" name="smoking" value={formData.smoking} onChange={handleInputChange} placeholder="e.g., 20 pack-years, Non-smoker" className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500" />
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-sm font-semibold text-slate-700 mb-1">Alcohol</label>
+                                                        <input type="text" name="alcohol" value={formData.alcohol} onChange={handleInputChange} placeholder="Frequency/Amount" className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500" />
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-sm font-semibold text-slate-700 mb-1">Other Habits</label>
+                                                        <input type="text" name="habitsOther" value={formData.habitsOther} onChange={handleInputChange} placeholder="Drug use, etc." className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500" />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {/* 2. HISTORY & HPI */}
+                                        {formTab === 'history' && (
+                                            <div className="space-y-6 animate-in fade-in">
+                                                
+                                                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                                    <h3 className="text-lg font-bold text-slate-800 mb-4 border-b pb-2">Primary Complaint</h3>
+                                                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                                                        <div className="md:col-span-3">
+                                                            <label className="block text-sm font-semibold text-slate-700 mb-1">Chief Complaint (CC)</label>
+                                                            <input type="text" name="chiefComplaint" value={formData.chiefComplaint} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500" placeholder="Main symptom causing admission (e.g., Right iliac fossa pain)" />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-sm font-semibold text-slate-700 mb-1">Duration</label>
+                                                            <input type="text" name="ccDuration" value={formData.ccDuration} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500" placeholder="e.g., 3 days" />
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 bg-teal-50/30">
+                                                    <h3 className="text-lg font-bold text-teal-900 mb-4 border-b border-teal-200 pb-2 flex items-center gap-2">
+                                                        <i data-lucide="activity" className="w-5 h-5"></i> Pain Assessment (SOCRATES)
+                                                    </h3>
+                                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Site</label>
+                                                            <input type="text" name="painSite" value={formData.painSite} onChange={handleInputChange} className="w-full p-2 bg-white border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="e.g. Epigastric" />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Onset</label>
+                                                            <input type="text" name="painOnset" value={formData.painOnset} onChange={handleInputChange} className="w-full p-2 bg-white border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="Sudden, gradual" />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Character</label>
+                                                            <input type="text" name="painCharacter" value={formData.painCharacter} onChange={handleInputChange} className="w-full p-2 bg-white border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="Colicky, burning" />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Radiation</label>
+                                                            <input type="text" name="painRadiation" value={formData.painRadiation} onChange={handleInputChange} className="w-full p-2 bg-white border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="To back, shoulder" />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Associations</label>
+                                                            <input type="text" name="painAssociations" value={formData.painAssociations} onChange={handleInputChange} className="w-full p-2 bg-white border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="Vomiting, fever" />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Time course</label>
+                                                            <input type="text" name="painTime" value={formData.painTime} onChange={handleInputChange} className="w-full p-2 bg-white border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="Continuous, intermittent" />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Exacerbating/Relieving</label>
+                                                            <input type="text" name="painExacerbatingRelieving" value={formData.painExacerbatingRelieving} onChange={handleInputChange} className="w-full p-2 bg-white border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="Food, posture, meds" />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Severity (1-10)</label>
+                                                            <input type="number" name="painSeverity" value={formData.painSeverity} onChange={handleInputChange} min="1" max="10" className="w-full p-2 bg-white border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="e.g. 8" />
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                                    <label className="block text-lg font-bold text-slate-800 mb-2">HPI Narrative Description</label>
+                                                    <textarea name="hpiNarrative" value={formData.hpiNarrative} onChange={handleInputChange} rows="4" className="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500 resize-none" placeholder="Elaborate on the history of present illness here..."></textarea>
+                                                </div>
+
+                                                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                                    <h3 className="text-lg font-bold text-slate-800 mb-4 border-b pb-2">Systemic GIT Review</h3>
+                                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                                                        {Object.entries(symptomCategories).map(([key, list]) => (
+                                                            <div key={key}>
+                                                                <h4 className="font-semibold text-slate-700 text-sm uppercase tracking-wide mb-3 border-b border-slate-100 pb-1">
+                                                                    {key.replace(/([A-Z])/g, ' $1').trim()}
+                                                                </h4>
+                                                                <div className="space-y-2">
+                                                                    {list.map(sym => (
+                                                                        <label key={sym} className="flex items-start gap-2 cursor-pointer group">
+                                                                            <input type="checkbox" checked={formData.gitSymptoms.includes(sym)} onChange={() => handleCheckboxArrayChange('gitSymptoms', sym)} className="mt-0.5 rounded text-teal-600 focus:ring-teal-500 border-slate-300 w-4 h-4 cursor-pointer" />
+                                                                            <span className="text-sm text-slate-600 group-hover:text-teal-700 leading-tight">{sym}</span>
+                                                                        </label>
+                                                                    ))}
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+
+                                            </div>
+                                        )}
+
+                                        {/* 2.5 PAST & FAMILY HISTORY */}
+                                        {formTab === 'past' && (
+                                            <div className="space-y-6 animate-in fade-in">
+                                                
+                                                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                                    <h3 className="text-lg font-bold text-slate-800 mb-4 border-b pb-2">Past Medical History</h3>
+                                                    <p className="text-sm font-semibold text-slate-700 mb-3">Common Chronic Diseases (Check all that apply):</p>
+                                                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-5">
+                                                        {chronicDiseasesList.map(disease => (
+                                                            <label key={disease} className="flex items-center gap-2 cursor-pointer group">
+                                                                <input type="checkbox" checked={formData.chronicDiseases.includes(disease)} onChange={() => handleCheckboxArrayChange('chronicDiseases', disease)} className="rounded text-teal-600 focus:ring-teal-500 border-slate-300 w-4 h-4 cursor-pointer" />
+                                                                <span className="text-sm text-slate-700 group-hover:text-teal-700">{disease}</span>
+                                                            </label>
+                                                        ))}
+                                                    </div>
+                                                    <label className="block text-sm font-semibold text-slate-700 mb-1">Other Medical History / Hospitalizations</label>
+                                                    <textarea name="pastMedicalOther" value={formData.pastMedicalOther} onChange={handleInputChange} rows="2" className="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500 resize-none" placeholder="Previous ICU admissions, other chronic illnesses..."></textarea>
+                                                </div>
+
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                                    
+                                                    {/* SURGICAL HISTORY */}
+                                                    <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                                        <div className="flex justify-between items-center mb-4 border-b pb-2">
+                                                            <h3 className="text-lg font-bold text-slate-800">Past Surgical History</h3>
+                                                            <button 
+                                                                type="button" 
+                                                                onClick={addPastSurgery}
+                                                                className="flex items-center gap-1 text-xs font-bold bg-teal-100 text-teal-800 px-3 py-1.5 rounded-full hover:bg-teal-200 transition-colors shadow-sm"
+                                                            >
+                                                                <i data-lucide="plus" className="w-3.5 h-3.5"></i> Add Surgery
+                                                            </button>
+                                                        </div>
+                                                        
+                                                        <div className="space-y-4 mb-4">
+                                                            {(!formData.pastSurgeries || formData.pastSurgeries.length === 0) && (
+                                                                <p className="text-sm text-slate-500 italic px-2">No specific surgeries added.</p>
+                                                            )}
+                                                            {(formData.pastSurgeries || []).map((surg, idx) => (
+                                                                <div key={idx} className="flex gap-2 items-start bg-slate-50 p-3 rounded-lg border border-slate-200 animate-in fade-in">
+                                                                    <div className="flex-1 space-y-2">
+                                                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                                                                            <div className="md:col-span-2">
+                                                                                <input type="text" placeholder="Procedure (e.g. Appendectomy)" value={surg.procedure} onChange={(e) => updatePastSurgery(idx, 'procedure', e.target.value)} className="w-full p-2 text-sm bg-white border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500" />
+                                                                            </div>
+                                                                            <div className="md:col-span-1">
+                                                                                <input type="text" placeholder="Date / Year" value={surg.date} onChange={(e) => updatePastSurgery(idx, 'date', e.target.value)} className="w-full p-2 text-sm bg-white border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500" />
+                                                                            </div>
+                                                                        </div>
+                                                                        <input type="text" placeholder="Complications / Notes / Surgeon" value={surg.notes} onChange={(e) => updatePastSurgery(idx, 'notes', e.target.value)} className="w-full p-2 text-sm bg-white border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500" />
+                                                                    </div>
+                                                                    <button type="button" onClick={() => removePastSurgery(idx)} className="text-red-400 hover:text-red-600 hover:bg-red-50 p-2 rounded-md transition-colors">
+                                                                        <i data-lucide="trash-2" className="w-4 h-4"></i>
+                                                                    </button>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+
+                                                        <label className="block text-sm font-semibold text-slate-700 mb-1">General Surgical Notes</label>
+                                                        <textarea name="pastSurgical" value={formData.pastSurgical} onChange={handleInputChange} rows="2" className="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500 resize-none mb-4" placeholder="Any additional notes on surgical history..."></textarea>
+                                                        
+                                                        <label className="block text-sm font-semibold text-slate-700 mb-1">Previous Blood Transfusions</label>
+                                                        <input type="text" name="bloodTransfusion" value={formData.bloodTransfusion} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500" placeholder="e.g., 2 units PRBCs in 2018, No reactions" />
+                                                    </div>
+
+                                                    <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                                        <h3 className="text-lg font-bold text-slate-800 mb-4 border-b pb-2">Medications & Allergies</h3>
+                                                        <div className="space-y-4">
+                                                            <div>
+                                                                <label className="block text-sm font-semibold text-red-600 mb-1">Anticoagulants / Antiplatelets (CRUCIAL)</label>
+                                                                <input type="text" name="anticoagulants" value={formData.anticoagulants} onChange={handleInputChange} className="w-full p-2.5 bg-red-50 border border-red-200 rounded-lg outline-none focus:ring-2 focus:ring-red-500" placeholder="e.g., Aspirin, Warfarin, Plavix..." />
+                                                            </div>
+                                                            <div>
+                                                                <label className="block text-sm font-semibold text-slate-700 mb-1">Other Routine Medications</label>
+                                                                <input type="text" name="medications" value={formData.medications} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500" placeholder="e.g., Metformin, Lisinopril..." />
+                                                            </div>
+                                                            <div>
+                                                                <label className="block text-sm font-semibold text-slate-700 mb-1">Allergies</label>
+                                                                <input type="text" name="allergies" value={formData.allergies} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500" placeholder="Drugs, food, latex (NKDA if none)" />
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                                    <h3 className="text-lg font-bold text-slate-800 mb-2 border-b pb-2">Family History</h3>
+                                                    <textarea name="familyHistory" value={formData.familyHistory} onChange={handleInputChange} rows="2" className="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500 resize-none" placeholder="Similar conditions in family, malignancies, IBD, FAP..."></textarea>
+                                                </div>
+
+                                            </div>
+                                        )}
+
+                                        {/* 3. EXAMINATION */}
+                                        {formTab === 'exam' && (
+                                            <div className="space-y-6 animate-in fade-in">
+                                                
+                                                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                                    <div className="flex justify-between items-center mb-4 border-b pb-2">
+                                                        <h3 className="text-lg font-bold text-slate-800">Vitals & General Examination</h3>
+                                                        <button 
+                                                            onClick={setNormalExamFindings}
+                                                            className="flex items-center gap-1.5 text-xs font-bold bg-teal-100 text-teal-800 px-3 py-1.5 rounded-full hover:bg-teal-200 transition-colors shadow-sm"
+                                                            title="Fills all examination text fields with normal findings"
+                                                        >
+                                                            <i data-lucide="wand-2" className="w-3.5 h-3.5"></i> Fill Normal Exam
+                                                        </button>
+                                                    </div>
+
+                                                    <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 mb-6">
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">HR (bpm)</label>
+                                                            <input type="text" name="pulse" value={formData.pulse} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500" placeholder="60-100" />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">BP (mmHg)</label>
+                                                            <input type="text" name="bp" value={formData.bp} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500" placeholder="120/80" />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Temp (°C)</label>
+                                                            <input type="text" name="temp" value={formData.temp} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500" placeholder="37" />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">RR /min</label>
+                                                            <input type="text" name="rr" value={formData.rr} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500" placeholder="12-20" />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">SpO2 %</label>
+                                                            <input type="text" name="o2sat" value={formData.o2sat} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500" placeholder="95-100" />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">GCS</label>
+                                                            <input type="text" name="gcs" value={formData.gcs} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500" placeholder="15/15" />
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">BMI</label>
+                                                            <input type="text" name="bmi" value={formData.bmi} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500" placeholder="18.5-24.9" />
+                                                        </div>
+                                                    </div>
+                                                    
+                                                    <label className="block text-sm font-semibold text-slate-700 mb-3">General Signs (Check if POSITIVE)</label>
+                                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                                                        {generalSignsList.map(sign => (
+                                                            <label key={sign} className="flex items-start gap-2 cursor-pointer group">
+                                                                <input type="checkbox" checked={formData.generalSigns.includes(sign)} onChange={() => handleCheckboxArrayChange('generalSigns', sign)} className="mt-1 rounded text-teal-600 focus:ring-teal-500 border-slate-300 w-4 h-4 cursor-pointer" />
+                                                                <span className="text-sm text-slate-700 group-hover:text-teal-700">{sign}</span>
+                                                            </label>
+                                                        ))}
+                                                    </div>
+                                                </div>
+
+                                                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                                    <h3 className="text-lg font-bold text-slate-800 mb-4 border-b pb-2">Abdominal Examination</h3>
+                                                    
+                                                    <div className="space-y-5">
+                                                        <div>
+                                                            <label className="block text-sm font-semibold text-slate-700 mb-1">Inspection</label>
+                                                            <textarea name="abdInspection" value={formData.abdInspection} onChange={handleInputChange} rows="2" className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500 text-sm resize-none" placeholder="Contour, scars, striae, caput medusae, visible peristalsis, umbilicus..."></textarea>
+                                                        </div>
+                                                        
+                                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                            <div>
+                                                                <label className="block text-sm font-semibold text-slate-700 mb-1">Superficial Palpation</label>
+                                                                <textarea name="abdPalpationSuperficial" value={formData.abdPalpationSuperficial} onChange={handleInputChange} rows="2" className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500 text-sm resize-none" placeholder="Tenderness, guarding, rigidity..."></textarea>
+                                                            </div>
+                                                            <div>
+                                                                <label className="block text-sm font-semibold text-slate-700 mb-1">Deep Palpation (Masses)</label>
+                                                                <textarea name="abdPalpationDeep" value={formData.abdPalpationDeep} onChange={handleInputChange} rows="2" className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500 text-sm resize-none" placeholder="Masses (site, size, shape, surface, edge, consistency, mobility)..."></textarea>
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">
+                                                            <label className="block text-sm font-semibold text-slate-700 mb-3">Organomegaly</label>
+                                                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                                                <div>
+                                                                    <label className="block text-xs font-bold text-slate-500 mb-1">Liver</label>
+                                                                    <input type="text" name="liverPalpation" value={formData.liverPalpation} onChange={handleInputChange} className="w-full p-2 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="Edge, surface, span..." />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-xs font-bold text-slate-500 mb-1">Spleen</label>
+                                                                    <input type="text" name="spleenPalpation" value={formData.spleenPalpation} onChange={handleInputChange} className="w-full p-2 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="Palpable? cm below costal margin..." />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-xs font-bold text-slate-500 mb-1">Kidneys</label>
+                                                                    <input type="text" name="kidneyPalpation" value={formData.kidneyPalpation} onChange={handleInputChange} className="w-full p-2 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="Ballotable?" />
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        <div>
+                                                            <label className="block text-sm font-semibold text-slate-700 mb-3">Specific Surgical Signs (Check if POSITIVE)</label>
+                                                            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                                                                {surgicalSignsList.map(sign => (
+                                                                    <label key={sign} className="flex items-start gap-2 cursor-pointer group">
+                                                                        <input type="checkbox" checked={formData.surgicalSigns.includes(sign)} onChange={() => handleCheckboxArrayChange('surgicalSigns', sign)} className="mt-1 rounded text-red-500 focus:ring-red-500 border-slate-300 w-4 h-4 cursor-pointer" />
+                                                                        <span className="text-sm text-slate-700 group-hover:text-red-700">{sign}</span>
+                                                                    </label>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                            <div>
+                                                                <label className="block text-sm font-semibold text-slate-700 mb-1">Percussion</label>
+                                                                <input type="text" name="abdPercussion" value={formData.abdPercussion} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="Tympany, shifting dullness, liver span..." />
+                                                            </div>
+                                                            <div>
+                                                                <label className="block text-sm font-semibold text-slate-700 mb-1">Auscultation</label>
+                                                                <input type="text" name="abdAuscultation" value={formData.abdAuscultation} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="Bowel sounds (sluggish, hyperactive), bruits..." />
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                                                    <h3 className="text-lg font-bold text-slate-800 mb-4 border-b pb-2">Local / Pelvic Examination</h3>
+                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                        <div>
+                                                            <label className="block text-sm font-semibold text-slate-700 mb-1">PR / DRE Exam</label>
+                                                            <textarea name="prExam" value={formData.prExam} onChange={handleInputChange} rows="2" className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500 text-sm resize-none" placeholder="Tone, masses, blood on glove, prostate..."></textarea>
+                                                        </div>
+                                                        <div>
+                                                            <label className="block text-sm font-semibold text-slate-700 mb-1">Hernia Orifices / Genitalia / Other</label>
+                                                            <textarea name="localExamOther" value={formData.localExamOther} onChange={handleInputChange} rows="2" className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500 text-sm resize-none" placeholder="Cough impulse, reducible, external genitalia normal..."></textarea>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                            </div>
+                                        )}
+
+                                        {/* 4. INVESTIGATIONS */}
+                                        {formTab === 'investigations' && (
+                                            <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 animate-in fade-in">
+                                                <div className="flex justify-between items-center mb-5 border-b pb-2">
+                                                    <h3 className="text-lg font-bold text-slate-800">Investigations</h3>
+                                                    <button 
+                                                        onClick={() => setShowLabNormals(!showLabNormals)}
+                                                        className="flex items-center gap-1.5 text-xs font-bold bg-slate-100 text-slate-700 px-3 py-1.5 rounded-full hover:bg-slate-200 transition-colors"
+                                                    >
+                                                        <i data-lucide="book-open" className="w-3.5 h-3.5"></i> {showLabNormals ? 'Hide Normals' : 'Show Normals'}
+                                                    </button>
+                                                </div>
+
+                                                {showLabNormals && (
+                                                    <div className="mb-6 bg-blue-50/50 p-4 rounded-lg border border-blue-100 text-xs text-blue-900 grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 shadow-sm animate-in fade-in">
+                                                        <div><strong className="block border-b border-blue-200 mb-1 pb-1 text-sm text-blue-950">CBC</strong>
+                                                            Hb: 13-17 (M), 12-15 (F)<br/>WBC: 4k - 11k<br/>Plt: 150k - 400k
+                                                        </div>
+                                                        <div><strong className="block border-b border-blue-200 mb-1 pb-1 text-sm text-blue-950">KFTs</strong>
+                                                            Urea: 15-40<br/>Cr: 0.6-1.2<br/>Na: 135-145 | K: 3.5-5.0
+                                                        </div>
+                                                        <div><strong className="block border-b border-blue-200 mb-1 pb-1 text-sm text-blue-950">LFTs</strong>
+                                                            AST: &lt;40 | ALT: &lt;56<br/>ALP: 40-120<br/>T.Bili: &lt;1.2
+                                                        </div>
+                                                        <div><strong className="block border-b border-blue-200 mb-1 pb-1 text-sm text-blue-950">Coagulation</strong>
+                                                            PT: 11-13.5s<br/>PTT: 25-35s<br/>INR: ~1.0
+                                                        </div>
+                                                        <div><strong className="block border-b border-blue-200 mb-1 pb-1 text-sm text-blue-950">Pancreatic/Inflam.</strong>
+                                                            Amylase: &lt;100<br/>Lipase: &lt;60<br/>CRP: &lt;5
+                                                        </div>
+                                                        <div><strong className="block border-b border-blue-200 mb-1 pb-1 text-sm text-blue-950">Tumor Markers</strong>
+                                                            CEA: &lt;5<br/>CA 19-9: &lt;37<br/>AFP: &lt;10
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                <div className="mb-6 bg-white p-4 rounded-lg border border-slate-200 shadow-sm">
+                                                    <label className="flex items-center gap-2 text-sm font-bold text-slate-700 mb-4 border-b pb-2">
+                                                        <i data-lucide="syringe" className="w-4 h-4 text-teal-600"></i> Specific Lab Values (with normal ranges)
+                                                    </label>
+                                                    
+                                                    <div className="space-y-4">
+                                                        {/* CBC */}
+                                                        <div>
+                                                            <h4 className="text-xs font-bold text-slate-500 uppercase mb-2">CBC</h4>
+                                                            <div className="grid grid-cols-3 gap-3">
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600">Hb <span className="text-slate-400 font-normal">(12-17)</span></label>
+                                                                    <input type="text" name="labHb" value={formData.labHb} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600">WBC <span className="text-slate-400 font-normal">(4-11k)</span></label>
+                                                                    <input type="text" name="labWbc" value={formData.labWbc} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600">Plt <span className="text-slate-400 font-normal">(150-400k)</span></label>
+                                                                    <input type="text" name="labPlt" value={formData.labPlt} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" />
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* KFTs */}
+                                                        <div>
+                                                            <h4 className="text-xs font-bold text-slate-500 uppercase mb-2">KFTs & Electrolytes</h4>
+                                                            <div className="grid grid-cols-4 gap-3">
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600">Urea <span className="text-slate-400 font-normal">(15-40)</span></label>
+                                                                    <input type="text" name="labUrea" value={formData.labUrea} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600">Creat <span className="text-slate-400 font-normal">(0.6-1.2)</span></label>
+                                                                    <input type="text" name="labCreat" value={formData.labCreat} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600">Na <span className="text-slate-400 font-normal">(135-145)</span></label>
+                                                                    <input type="text" name="labNa" value={formData.labNa} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600">K <span className="text-slate-400 font-normal">(3.5-5.0)</span></label>
+                                                                    <input type="text" name="labK" value={formData.labK} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" />
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* LFTs & Coag */}
+                                                        <div>
+                                                            <h4 className="text-xs font-bold text-slate-500 uppercase mb-2">LFTs & Coagulation</h4>
+                                                            <div className="grid grid-cols-4 gap-3">
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600">AST <span className="text-slate-400 font-normal">(&lt;40)</span></label>
+                                                                    <input type="text" name="labAst" value={formData.labAst} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600">ALT <span className="text-slate-400 font-normal">(&lt;56)</span></label>
+                                                                    <input type="text" name="labAlt" value={formData.labAlt} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600">T.Bili <span className="text-slate-400 font-normal">(&lt;1.2)</span></label>
+                                                                    <input type="text" name="labBili" value={formData.labBili} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600">INR <span className="text-slate-400 font-normal">(~1.0)</span></label>
+                                                                    <input type="text" name="labInr" value={formData.labInr} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" />
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Pancreatic & Inflammatory */}
+                                                        <div>
+                                                            <h4 className="text-xs font-bold text-slate-500 uppercase mb-2">Pancreatic & Inflammatory</h4>
+                                                            <div className="grid grid-cols-3 gap-3">
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600">Amylase <span className="text-slate-400 font-normal">(&lt;100)</span></label>
+                                                                    <input type="text" name="labAmylase" value={formData.labAmylase} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600">Lipase <span className="text-slate-400 font-normal">(&lt;60)</span></label>
+                                                                    <input type="text" name="labLipase" value={formData.labLipase} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600">CRP <span className="text-slate-400 font-normal">(&lt;5)</span></label>
+                                                                    <input type="text" name="labCrp" value={formData.labCrp} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" />
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Tumor Markers */}
+                                                        <div>
+                                                            <h4 className="text-xs font-bold text-slate-500 uppercase mb-2">Tumor Markers</h4>
+                                                            <div className="grid grid-cols-3 gap-3">
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600">CEA</label>
+                                                                    <input type="text" name="labCea" value={formData.labCea} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="Colorectal..." />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600">CA 19-9</label>
+                                                                    <input type="text" name="labCa199" value={formData.labCa199} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="Pancreatic..." />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600">AFP</label>
+                                                                    <input type="text" name="labAfp" value={formData.labAfp} onChange={handleInputChange} className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="HCC..." />
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                    </div>
+                                                </div>
+
+                                                <div className="mb-6 bg-slate-50 p-4 rounded-lg border border-slate-200">
+                                                    <label className="block text-sm font-bold text-slate-700 mb-3">Routine Pre-Op Preparation Checklist</label>
+                                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                                                        {routinePreOpList.map(test => (
+                                                            <label key={test} className="flex items-center gap-2 cursor-pointer group">
+                                                                <input type="checkbox" checked={formData.routinePreOp.includes(test)} onChange={() => handleCheckboxArrayChange('routinePreOp', test)} className="rounded text-teal-600 focus:ring-teal-500 border-slate-300 w-4 h-4 cursor-pointer" />
+                                                                <span className="text-sm text-slate-700 group-hover:text-teal-700">{test}</span>
+                                                            </label>
+                                                        ))}
+                                                    </div>
+                                                </div>
+
+                                                <div className="space-y-5">
+                                                    <div>
+                                                        <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 mb-2">
+                                                            <i data-lucide="syringe" className="w-4 h-4 text-teal-600"></i> Laboratory Results Details
+                                                        </label>
+                                                        <textarea name="labsOther" value={formData.labsOther} onChange={handleInputChange} rows="2" className="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500 resize-none" placeholder="Note any other abnormal lab values or trends here..."></textarea>
+                                                    </div>
+
+                                                    <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm">
+                                                        <label className="flex items-center gap-2 text-sm font-bold text-slate-700 mb-4 border-b pb-2">
+                                                            <i data-lucide="activity" className="w-4 h-4 text-teal-600"></i> Radiological Imaging
+                                                        </label>
+                                                        <div className="space-y-4">
+                                                            <div>
+                                                                <label className="block text-xs font-semibold text-slate-600 mb-1">Plain X-Ray (Erect/Supine Abdomen, CXR)</label>
+                                                                <input type="text" name="radXray" value={formData.radXray} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="Multiple air-fluid levels, gas under diaphragm..." />
+                                                            </div>
+                                                            <div>
+                                                                <label className="block text-xs font-semibold text-slate-600 mb-1">Ultrasound (Abdomen/Pelvis, FAST scan)</label>
+                                                                <input type="text" name="radUs" value={formData.radUs} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="Gallstones, free fluid, dilated CBD..." />
+                                                            </div>
+                                                            <div>
+                                                                <label className="block text-xs font-semibold text-slate-600 mb-1">CT Scan</label>
+                                                                <textarea name="radCt" value={formData.radCt} onChange={handleInputChange} rows="2" className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm resize-none" placeholder="Target sign, fat stranding, masses, Triphasic findings..."></textarea>
+                                                            </div>
+                                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600 mb-1">MRI / MRCP</label>
+                                                                    <input type="text" name="radMri" value={formData.radMri} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="CBD stones, biliary tree anatomy..." />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-xs font-semibold text-slate-600 mb-1">Other Imaging</label>
+                                                                    <input type="text" name="imaging" value={formData.imaging} onChange={handleInputChange} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-md outline-none focus:ring-2 focus:ring-teal-500 text-sm" placeholder="Fluoroscopy, Barium swallow..." />
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <div>
+                                                        <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 mb-2">
+                                                            <i data-lucide="microscope" className="w-4 h-4 text-teal-600"></i> Endoscopy, Biopsy & Other Procedures
+                                                        </label>
+                                                        <textarea name="procedures" value={formData.procedures} onChange={handleInputChange} rows="3" className="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500 resize-none" placeholder="OGD, Colonoscopy, ERCP results, Histopathology..."></textarea>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {/* 5. MEDIA & PHOTOS */}
+                                        {formTab === 'media' && (
+                                            <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 animate-in fade-in">
+                                                <h3 className="text-lg font-bold text-slate-800 mb-2 border-b pb-2">Case Media & Photos</h3>
+                                                <p className="text-sm text-slate-500 mb-6">Capture images of X-rays, ECGs, or wounds. Images are compressed securely to save storage space.</p>
+                                                
+                                                {/* Hidden file input */}
+                                                <input 
+                                                    type="file" 
+                                                    accept="image/*" 
+                                                    capture="environment" 
+                                                    multiple
+                                                    className="hidden" 
+                                                    ref={fileInputRef}
+                                                    onChange={handlePhotoUpload}
+                                                />
+                                                
+                                                <button 
+                                                    onClick={() => fileInputRef.current.click()}
+                                                    className="w-full border-2 border-dashed border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-700 py-8 rounded-xl font-bold flex flex-col items-center gap-3 transition-colors mb-6"
+                                                >
+                                                    <i data-lucide="camera" className="w-8 h-8"></i>
+                                                    Tap to Take Photo / Upload Image
+                                                </button>
+
+                                                {formData.photos && formData.photos.length > 0 && (
+                                                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                                                        {formData.photos.map((photoStr, index) => (
+                                                            <div key={index} className="relative group rounded-lg overflow-hidden border border-slate-200 aspect-square bg-slate-100">
+                                                                <img src={photoStr} alt={`Clinical photo ${index+1}`} className="w-full h-full object-cover" />
+                                                                <button 
+                                                                    onClick={() => removePhoto(index)}
+                                                                    className="absolute top-2 right-2 bg-red-500 text-white p-1.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity shadow-md hover:bg-red-600"
+                                                                >
+                                                                    <i data-lucide="x" className="w-4 h-4"></i>
+                                                                </button>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        {/* 6. PLAN */}
+                                        {formTab === 'plan' && (
+                                            <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 animate-in fade-in">
+                                                <h3 className="text-lg font-bold text-slate-800 mb-5 border-b pb-2">Assessment & Management Plan</h3>
+                                                <div className="space-y-5">
+                                                    <div>
+                                                        <label className="block text-sm font-semibold text-slate-700 mb-1">Working / Provisional Diagnosis</label>
+                                                        <input type="text" name="diagnosis" value={formData.diagnosis} onChange={handleInputChange} className="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500 font-bold text-slate-800 text-lg" placeholder="e.g., Acute Appendicitis, Obstructive Jaundice..." />
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-sm font-semibold text-slate-700 mb-1">Differential Diagnoses</label>
+                                                        <textarea name="differentials" value={formData.differentials} onChange={handleInputChange} rows="3" className="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500 resize-none" placeholder="1. ... 2. ... 3. ..."></textarea>
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-sm font-semibold text-slate-700 mb-1">Management Plan</label>
+                                                        <textarea name="plan" value={formData.plan} onChange={handleInputChange} rows="6" className="w-full p-3 bg-slate-50 border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-teal-500 resize-none" placeholder="1. Resuscitation (IV Fluids, NPO)\n2. Medications (Analgesics, Antibiotics)\n3. Surgical Plan (Consent for X procedure)\n4. Post-op orders..."></textarea>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                    </div>
+                                </div>
+
+                                {/* Footer Navigation */}
+                                <div className="bg-white border-t border-slate-200 p-4 md:px-8 flex items-center justify-between flex-shrink-0 z-10 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+                                    <div className="flex gap-2">
+                                        {FormTabs.findIndex(t => t.id === formTab) > 0 && (
+                                            <button onClick={() => setFormTab(FormTabs[FormTabs.findIndex(t => t.id === formTab) - 1].id)} className="px-4 py-2 flex items-center gap-1 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg font-medium transition-colors">
+                                                <i data-lucide="chevron-left" className="w-4 h-4"></i> Back
+                                            </button>
+                                        )}
+                                    </div>
+                                    
+                                    <div className="flex gap-3">
+                                        {FormTabs.findIndex(t => t.id === formTab) < FormTabs.length - 1 ? (
+                                            <button onClick={() => setFormTab(FormTabs[FormTabs.findIndex(t => t.id === formTab) + 1].id)} className="px-6 py-2 flex items-center gap-1 bg-slate-800 text-white hover:bg-slate-700 rounded-lg font-medium transition-colors">
+                                                Next <i data-lucide="chevron-right" className="w-4 h-4"></i>
+                                            </button>
+                                        ) : (
+                                            <button onClick={saveAndGenerateReport} className="px-6 py-2.5 flex items-center gap-2 bg-teal-600 text-white hover:bg-teal-700 rounded-lg font-bold shadow-md shadow-teal-500/20 transition-colors">
+                                                <i data-lucide="check-circle-2" className="w-5 h-5"></i> Finish & Report
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* VIEW: REPORT PRESENTATION */}
+                        {view === 'report' && currentReport && (
+                            <div className="flex-1 flex flex-col overflow-hidden bg-slate-100">
+                                <div className="bg-white p-4 border-b border-slate-200 flex justify-between items-center shadow-sm z-10">
+                                    <button onClick={() => setView('library')} className="flex items-center gap-2 text-slate-600 hover:text-teal-700 font-medium px-3 py-1.5 rounded-md hover:bg-teal-50 transition-colors">
+                                        <i data-lucide="chevron-left" className="w-5 h-5"></i> Back to Library
+                                    </button>
+                                    <div className="flex gap-3">
+                                        <button onClick={() => { setFormData(currentReport); setFormTab('demographics'); setView('form'); }} className="flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-medium text-sm transition-colors">
+                                            Edit Sheet
+                                        </button>
+                                        <button onClick={copyReportToClipboard} className={`flex items-center gap-2 px-5 py-2 rounded-lg font-medium text-sm text-white transition-colors ${copied ? 'bg-green-600' : 'bg-teal-600 hover:bg-teal-700'}`}>
+                                            <i data-lucide={copied ? "check-circle-2" : "copy"} className="w-4 h-4"></i>
+                                            {copied ? 'Copied Text!' : 'Copy Text'}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="flex-1 overflow-y-auto p-4 md:p-8">
+                                    <div className="max-w-4xl mx-auto bg-white p-8 md:p-12 rounded-xl shadow-lg border border-slate-200">
+                                        
+                                        <div className="text-center border-b-2 border-slate-800 pb-6 mb-8">
+                                            <h1 className="text-2xl font-bold text-slate-900 uppercase tracking-widest">Medical Sheet</h1>
+                                            <h2 className="text-sm font-semibold text-slate-500 uppercase mt-1">General Surgery & GIT Department</h2>
+                                            <p className="text-xs text-slate-400 mt-2">Date: {currentReport.date}</p>
+                                        </div>
+
+                                        <div className="space-y-8 text-slate-800 text-[15px] leading-relaxed">
+                                            
+                                            {/* Profile Section */}
+                                            <section>
+                                                <h3 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-200 pb-1 mb-3">1. Patient Profile</h3>
+                                                <p>
+                                                    <span className="font-semibold">{currentReport.age || '[Age]'}</span> y/o <span className="font-semibold">{currentReport.sex}</span>, 
+                                                    Blood Type: <span className="font-semibold text-red-600">{currentReport.bloodType}</span>, 
+                                                    working as <span className="font-semibold">{currentReport.occupation || '[Occupation]'}</span>, 
+                                                    residing in <span className="font-semibold">{currentReport.residence || '[Residence]'}</span>, 
+                                                    <span className="font-semibold"> {currentReport.maritalStatus}</span>.
+                                                </p>
+                                                <p className="mt-1"><span className="font-semibold">Special Habits:</span> {[currentReport.smoking, currentReport.alcohol, currentReport.habitsOther].filter(Boolean).join(' | ') || 'None reported'}</p>
+                                            </section>
+
+                                            {/* Complaint & HPI Section */}
+                                            <section>
+                                                <h3 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-200 pb-1 mb-3">2. History of Present Illness</h3>
+                                                <p className="text-lg"><span className="font-bold text-teal-800">C/O:</span> {currentReport.chiefComplaint} <span className="text-slate-500 text-sm">({currentReport.ccDuration})</span></p>
+                                                
+                                                {(currentReport.painSite || currentReport.painOnset || currentReport.painSeverity) && (
+                                                    <div className="bg-slate-50 p-4 rounded-lg my-3 border border-slate-200 text-sm">
+                                                        <strong className="block mb-2 underline decoration-slate-300 underline-offset-2">Pain Assessment (SOCRATES):</strong>
+                                                        <ul className="grid grid-cols-2 gap-x-4 gap-y-1">
+                                                            <li><span className="font-semibold text-slate-600">Site:</span> {currentReport.painSite || '--'}</li>
+                                                            <li><span className="font-semibold text-slate-600">Onset:</span> {currentReport.painOnset || '--'}</li>
+                                                            <li><span className="font-semibold text-slate-600">Character:</span> {currentReport.painCharacter || '--'}</li>
+                                                            <li><span className="font-semibold text-slate-600">Radiation:</span> {currentReport.painRadiation || '--'}</li>
+                                                            <li><span className="font-semibold text-slate-600">Associations:</span> {currentReport.painAssociations || '--'}</li>
+                                                            <li><span className="font-semibold text-slate-600">Time:</span> {currentReport.painTime || '--'}</li>
+                                                            <li><span className="font-semibold text-slate-600">Exac/Relieve:</span> {currentReport.painExacerbatingRelieving || '--'}</li>
+                                                            <li><span className="font-semibold text-slate-600">Severity:</span> {currentReport.painSeverity ? currentReport.painSeverity + '/10' : '--'}</li>
+                                                        </ul>
+                                                    </div>
+                                                )}
+
+                                                <div className="mt-3 text-slate-700 whitespace-pre-wrap">
+                                                    <span className="font-semibold block mb-1">HPI Narrative:</span>
+                                                    {currentReport.hpiNarrative || 'No narrative provided.'}
+                                                </div>
+
+                                                {currentReport.gitSymptoms.length > 0 && (
+                                                    <p className="mt-4 bg-teal-50 p-2 rounded text-sm"><span className="font-semibold text-teal-800">Positive Systemic Symptoms:</span> {currentReport.gitSymptoms.join(', ')}</p>
+                                                )}
+                                            </section>
+
+                                            {/* Past & Family */}
+                                            <section>
+                                                <h3 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-200 pb-1 mb-3">3. Past & Family History</h3>
+                                                <ul className="space-y-2 text-sm">
+                                                    <li><span className="font-semibold text-slate-700">Chronic Diseases:</span> {currentReport.chronicDiseases.length > 0 ? <span className="font-bold text-red-600">{currentReport.chronicDiseases.join(', ')}</span> : 'None'}</li>
+                                                    {currentReport.pastMedicalOther && <li><span className="font-semibold text-slate-700">Other Medical:</span> {currentReport.pastMedicalOther}</li>}
+                                                    
+                                                    <li className="flex flex-col gap-1">
+                                                        <span className="font-semibold text-slate-700">Past Surgical History:</span> 
+                                                        {currentReport.pastSurgeries && currentReport.pastSurgeries.length > 0 ? (
+                                                            <ul className="list-disc list-inside ml-2 mt-1 space-y-1">
+                                                                {currentReport.pastSurgeries.map((s, idx) => (
+                                                                    <li key={idx}>
+                                                                        <span className="font-semibold text-slate-800">{s.procedure || 'Unnamed procedure'}</span>
+                                                                        <span className="text-slate-500"> ({s.date || 'Unknown date'})</span>
+                                                                        {s.notes && <span className="text-slate-600"> - {s.notes}</span>}
+                                                                    </li>
+                                                                ))}
+                                                            </ul>
+                                                        ) : null}
+                                                        {(!currentReport.pastSurgeries || currentReport.pastSurgeries.length === 0) && !currentReport.pastSurgical ? (
+                                                            <span className="ml-2">Free</span>
+                                                        ) : currentReport.pastSurgical ? (
+                                                            <span className="ml-2 mt-1 whitespace-pre-wrap">{currentReport.pastSurgical}</span>
+                                                        ) : null}
+                                                    </li>
+
+                                                    {currentReport.bloodTransfusion && <li><span className="font-semibold text-slate-700">Blood Transfusion:</span> {currentReport.bloodTransfusion}</li>}
+                                                    <li className="pt-2"><span className="font-semibold text-slate-700">Medications:</span> {currentReport.medications || 'None'}</li>
+                                                    <li className="bg-red-50 p-1.5 rounded"><span className="font-bold text-red-700">Anticoagulants/Antiplatelets:</span> {currentReport.anticoagulants || 'None reported'}</li>
+                                                    <li><span className="font-semibold text-slate-700">Allergies:</span> {currentReport.allergies || 'NKDA'}</li>
+                                                    <li className="pt-2"><span className="font-semibold text-slate-700">Family History:</span> {currentReport.familyHistory || 'Irrelevant'}</li>
+                                                </ul>
+                                            </section>
+
+                                            {/* Examination */}
+                                            <section>
+                                                <h3 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-200 pb-1 mb-3">4. Clinical Examination</h3>
+                                                
+                                                <div className="bg-slate-50 p-3 rounded-lg mb-4 text-sm font-mono flex flex-wrap gap-x-6 gap-y-2 border border-slate-200">
+                                                    <span><strong className="text-slate-500 font-sans">HR:</strong> {currentReport.pulse || '--'}</span>
+                                                    <span><strong className="text-slate-500 font-sans">BP:</strong> {currentReport.bp || '--'}</span>
+                                                    <span><strong className="text-slate-500 font-sans">Temp:</strong> {currentReport.temp || '--'}</span>
+                                                    <span><strong className="text-slate-500 font-sans">RR:</strong> {currentReport.rr || '--'}</span>
+                                                    <span><strong className="text-slate-500 font-sans">SpO2:</strong> {currentReport.o2sat || '--'}%</span>
+                                                    <span><strong className="text-slate-500 font-sans">GCS:</strong> {currentReport.gcs}</span>
+                                                    <span><strong className="text-slate-500 font-sans">BMI:</strong> {currentReport.bmi || '--'}</span>
+                                                </div>
+                                                
+                                                <p className="mb-4 text-sm">
+                                                    <span className="font-semibold">General Signs:</span> {currentReport.generalSigns.length > 0 ? currentReport.generalSigns.join(', ') : 'Free of pallor, jaundice, cyanosis, clubbing, and edema.'}
+                                                </p>
+
+                                                <h4 className="font-bold text-sm text-slate-700 mb-2 underline decoration-slate-300 underline-offset-4">Abdominal & Local Examination</h4>
+                                                <ul className="space-y-2 text-sm pl-2">
+                                                    <li><span className="font-semibold text-slate-700">Inspection:</span> {currentReport.abdInspection || 'Symmetrical, moving with respiration, normal umbilicus, no scars.'}</li>
+                                                    <li><span className="font-semibold text-slate-700">Superficial Palpation:</span> {currentReport.abdPalpationSuperficial || 'Soft, lax, no tenderness, no guarding.'}</li>
+                                                    <li><span className="font-semibold text-slate-700">Deep Palpation:</span> {currentReport.abdPalpationDeep || 'No palpable masses.'}</li>
+                                                    
+                                                    <li className="pl-4 border-l-2 border-slate-200 py-1">
+                                                        <span className="font-semibold text-slate-700 block mb-1">Organomegaly:</span>
+                                                        Liver: {currentReport.liverPalpation || 'Not palpable.'}
+                                                        Spleen: {currentReport.spleenPalpation || 'Not palpable.'}
+                                                        Kidneys: {currentReport.kidneyPalpation || 'Not palpable.'}
+                                                    </li>
+                                                    
+                                                    {currentReport.surgicalSigns.length > 0 && (
+                                                        <li className="bg-red-50 text-red-800 p-2 rounded border border-red-100"><span className="font-bold">Positive Surgical Signs:</span> {currentReport.surgicalSigns.join(', ') + ' are POSITIVE.'}</li>
+                                                    )}
+
+                                                    <li><span className="font-semibold text-slate-700">Percussion:</span> {currentReport.abdPercussion || 'Normal tympanitic note.'}</li>
+                                                    <li><span className="font-semibold text-slate-700">Auscultation:</span> {currentReport.abdAuscultation || 'Intestinal sounds audible.'}</li>
+                                                    
+                                                    {(currentReport.prExam || currentReport.localExamOther) && (
+                                                        <li className="pt-2">
+                                                            {currentReport.prExam && <p><span className="font-semibold text-slate-700">PR Exam:</span> {currentReport.prExam}</p>}
+                                                            {currentReport.localExamOther && <p className="mt-1"><span className="font-semibold text-slate-700">Other Local:</span> {currentReport.localExamOther}</p>}
+                                                        </li>
+                                                    )}
+                                                </ul>
+                                            </section>
+
+                                            {/* Investigations */}
+                                            <section>
+                                                <h3 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-200 pb-1 mb-3">5. Investigations</h3>
+                                                <div className="space-y-4 text-sm">
+                                                    {currentReport.routinePreOp.length > 0 && (
+                                                        <div><span className="font-semibold text-slate-700">Prepared Labs:</span> {currentReport.routinePreOp.join(', ')}</div>
+                                                    )}
+
+                                                    {/* Render Specific Labs if any exist */}
+                                                    {[currentReport.labHb, currentReport.labWbc, currentReport.labPlt, currentReport.labUrea, currentReport.labCreat, currentReport.labNa, currentReport.labK, currentReport.labAst, currentReport.labAlt, currentReport.labBili, currentReport.labInr, currentReport.labAmylase, currentReport.labLipase, currentReport.labCrp, currentReport.labCea, currentReport.labCa199, currentReport.labAfp].some(Boolean) && (
+                                                        <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 grid grid-cols-2 md:grid-cols-4 gap-2 font-mono text-xs">
+                                                            {currentReport.labHb && <div><span className="font-sans font-semibold text-slate-500">Hb:</span> {currentReport.labHb}</div>}
+                                                            {currentReport.labWbc && <div><span className="font-sans font-semibold text-slate-500">WBC:</span> {currentReport.labWbc}</div>}
+                                                            {currentReport.labPlt && <div><span className="font-sans font-semibold text-slate-500">Plt:</span> {currentReport.labPlt}</div>}
+                                                            {currentReport.labUrea && <div><span className="font-sans font-semibold text-slate-500">Urea:</span> {currentReport.labUrea}</div>}
+                                                            {currentReport.labCreat && <div><span className="font-sans font-semibold text-slate-500">Cr:</span> {currentReport.labCreat}</div>}
+                                                            {currentReport.labNa && <div><span className="font-sans font-semibold text-slate-500">Na:</span> {currentReport.labNa}</div>}
+                                                            {currentReport.labK && <div><span className="font-sans font-semibold text-slate-500">K:</span> {currentReport.labK}</div>}
+                                                            {currentReport.labAst && <div><span className="font-sans font-semibold text-slate-500">AST:</span> {currentReport.labAst}</div>}
+                                                            {currentReport.labAlt && <div><span className="font-sans font-semibold text-slate-500">ALT:</span> {currentReport.labAlt}</div>}
+                                                            {currentReport.labBili && <div><span className="font-sans font-semibold text-slate-500">Bili:</span> {currentReport.labBili}</div>}
+                                                            {currentReport.labInr && <div><span className="font-sans font-semibold text-slate-500">INR:</span> {currentReport.labInr}</div>}
+                                                            {currentReport.labAmylase && <div><span className="font-sans font-semibold text-slate-500">Amylase:</span> {currentReport.labAmylase}</div>}
+                                                            {currentReport.labLipase && <div><span className="font-sans font-semibold text-slate-500">Lipase:</span> {currentReport.labLipase}</div>}
+                                                            {currentReport.labCrp && <div><span className="font-sans font-semibold text-slate-500">CRP:</span> {currentReport.labCrp}</div>}
+                                                            {currentReport.labCea && <div><span className="font-sans font-semibold text-slate-500">CEA:</span> {currentReport.labCea}</div>}
+                                                            {currentReport.labCa199 && <div><span className="font-sans font-semibold text-slate-500">CA19-9:</span> {currentReport.labCa199}</div>}
+                                                            {currentReport.labAfp && <div><span className="font-sans font-semibold text-slate-500">AFP:</span> {currentReport.labAfp}</div>}
+                                                        </div>
+                                                    )}
+
+                                                    {currentReport.labsOther && <div><span className="font-semibold block text-slate-700">Detailed Labs:</span> <span className="whitespace-pre-wrap">{currentReport.labsOther}</span></div>}
+                                                    
+                                                    {/* Radiology Section Render */}
+                                                    {[currentReport.radXray, currentReport.radUs, currentReport.radCt, currentReport.radMri, currentReport.imaging].some(Boolean) && (
+                                                        <div>
+                                                            <span className="font-semibold block text-slate-700 border-b border-slate-200 pb-1 mb-2">Radiological Imaging:</span>
+                                                            <ul className="list-disc list-inside space-y-1 pl-1">
+                                                                {currentReport.radXray && <li><span className="font-medium text-slate-600">X-Ray:</span> {currentReport.radXray}</li>}
+                                                                {currentReport.radUs && <li><span className="font-medium text-slate-600">Ultrasound:</span> {currentReport.radUs}</li>}
+                                                                {currentReport.radCt && <li><span className="font-medium text-slate-600">CT Scan:</span> {currentReport.radCt}</li>}
+                                                                {currentReport.radMri && <li><span className="font-medium text-slate-600">MRI/MRCP:</span> {currentReport.radMri}</li>}
+                                                                {currentReport.imaging && <li><span className="font-medium text-slate-600">Other Imaging:</span> {currentReport.imaging}</li>}
+                                                            </ul>
+                                                        </div>
+                                                    )}
+
+                                                    {currentReport.procedures && <div><span className="font-semibold block text-slate-700">Procedures (Endoscopy/Biopsy):</span> <span className="whitespace-pre-wrap">{currentReport.procedures}</span></div>}
+                                                </div>
+                                            </section>
+
+                                            {/* Assessment */}
+                                            <section className="bg-teal-50 p-5 rounded-lg border border-teal-200 break-inside-avoid">
+                                                <h3 className="text-sm font-bold text-teal-900 uppercase border-b border-teal-200 pb-1 mb-3">6. Assessment & Plan</h3>
+                                                <div className="space-y-4 text-sm">
+                                                    <div>
+                                                        <span className="font-bold block text-teal-800">Working Diagnosis:</span> 
+                                                        <span className="text-lg font-bold text-slate-900 block mt-1">{currentReport.diagnosis || 'Diagnosis Pending'}</span>
+                                                    </div>
+                                                    {currentReport.differentials && (
+                                                        <div>
+                                                            <span className="font-bold block text-teal-800 mb-1">Differential Diagnoses:</span> 
+                                                            <span className="whitespace-pre-wrap text-slate-700">{currentReport.differentials}</span>
+                                                        </div>
+                                                    )}
+                                                    <div>
+                                                        <span className="font-bold block text-teal-800 mb-1">Management Plan:</span> 
+                                                        <span className="whitespace-pre-wrap text-slate-800">{currentReport.plan || 'TBD'}</span>
+                                                    </div>
+                                                </div>
+                                            </section>
+                                            
+                                            {/* Media / Attachments Section */}
+                                            {currentReport.photos && currentReport.photos.length > 0 && (
+                                                <section className="break-inside-avoid">
+                                                    <h3 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-200 pb-1 mb-3">7. Attached Media ({currentReport.photos.length})</h3>
+                                                    <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mt-4">
+                                                        {currentReport.photos.map((photoStr, idx) => (
+                                                            <div key={idx} className="border border-slate-200 rounded-lg overflow-hidden p-1 bg-white">
+                                                                <img src={photoStr} alt={`Clinical attachment ${idx+1}`} className="w-full object-contain rounded" style={{maxHeight: '300px'}} />
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </section>
+                                            )}
+
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+    
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js')
+            .then(reg => console.log('Service Worker Registered Successfully!'))
+            .catch(err => console.log('Service Worker Registration Failed:', err));
+        });
+      }
+    </script>
+</body>
+</html>
